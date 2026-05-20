@@ -1,0 +1,17 @@
+services:
+  mock-toast:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - TOAST_MOCK_CLIENT_ID=mock-client-id
+      - TOAST_MOCK_CLIENT_SECRET=mock-client-secret
+      - TOAST_MOCK_TOKEN_EXPIRES_IN=3600
+      - TOAST_MOCK_GRANTED_SCOPES=guest.pi:read,delivery_info.address:read
+      - TOAST_MOCK_SEED_ORDER_COUNT=50
+      - TOAST_MOCK_SEED_RANDOM_SEED=42
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

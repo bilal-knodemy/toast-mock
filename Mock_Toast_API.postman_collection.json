@@ -1,0 +1,509 @@
+{
+  "info": {
+    "name": "Mock Toast POS API",
+    "description": "Collection for testing the mock Toast Orders API (tap-toast dev server).\n\nRun the 'Get Token' request first — it automatically saves the access_token to the `toast_token` collection variable so all subsequent requests are pre-authorized.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "toast_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "restaurant_id",
+      "value": "f4a1b2c3-d4e5-f6a7-b8c9-d0e1f2a3b4c5",
+      "type": "string"
+    },
+    {
+      "key": "order_guid",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Get Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('toast_token', json.access_token);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has access_token', () => pm.expect(json.access_token).to.be.a('string').and.not.empty);",
+                  "pm.test('token_type is Bearer', () => pm.expect(json.token_type).to.eql('Bearer'));",
+                  "pm.test('expires_in is a number', () => pm.expect(json.expires_in).to.be.a('number'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type",    "value": "client_credentials", "type": "text" },
+                { "key": "client_id",     "value": "mock-client-id",     "type": "text" },
+                { "key": "client_secret", "value": "mock-client-secret", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/authentication/v1/oauth/token",
+              "host": ["{{base_url}}"],
+              "path": ["authentication", "v1", "oauth", "token"]
+            },
+            "description": "Obtain a Bearer token using client credentials.\n\nThe test script automatically saves `access_token` → `toast_token` collection variable."
+          }
+        },
+        {
+          "name": "Get Token — Wrong Client ID (expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type",    "value": "client_credentials", "type": "text" },
+                { "key": "client_id",     "value": "wrong-id",           "type": "text" },
+                { "key": "client_secret", "value": "mock-client-secret", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/authentication/v1/oauth/token",
+              "host": ["{{base_url}}"],
+              "path": ["authentication", "v1", "oauth", "token"]
+            }
+          }
+        },
+        {
+          "name": "Get Token — Wrong Grant Type (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type",    "value": "password",           "type": "text" },
+                { "key": "client_id",     "value": "mock-client-id",     "type": "text" },
+                { "key": "client_secret", "value": "mock-client-secret", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/authentication/v1/oauth/token",
+              "host": ["{{base_url}}"],
+              "path": ["authentication", "v1", "oauth", "token"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders — Bulk",
+      "item": [
+        {
+          "name": "Get All Orders (no filter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));",
+                  "pm.test('Has Link header', () => pm.expect(pm.response.headers.get('Link')).to.be.a('string'));",
+                  "",
+                  "// Save first order guid for single-order tests",
+                  "var orders = pm.response.json();",
+                  "if (orders.length > 0) {",
+                  "  pm.collectionVariables.set('order_guid', orders[0].guid);",
+                  "}",
+                  "",
+                  "pm.test('Orders have required fields', () => {",
+                  "  orders.forEach(o => {",
+                  "    pm.expect(o).to.have.all.keys('guid','entityType','openedDate','businessDate','source','checks','revenueCenter','server','diningOption','paymentStatus','approvalStatus');",
+                  "  });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"]
+            },
+            "description": "Fetch all seed orders. Also saves first order's guid → `order_guid` variable."
+          }
+        },
+        {
+          "name": "Get Orders — Page 1 (pageSize=5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns exactly 5 items', () => pm.expect(pm.response.json()).to.have.lengthOf(5));",
+                  "var link = pm.response.headers.get('Link');",
+                  "pm.test('Link has rel=next', () => pm.expect(link).to.include('rel=\"next\"'));",
+                  "pm.test('Link has rel=first', () => pm.expect(link).to.include('rel=\"first\"'));",
+                  "pm.test('Link has no rel=prev on page 1', () => pm.expect(link).to.not.include('rel=\"prev\"'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk?pageSize=5&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"],
+              "query": [
+                { "key": "pageSize", "value": "5" },
+                { "key": "page",     "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Orders — Page 2 (pageSize=5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "var link = pm.response.headers.get('Link');",
+                  "pm.test('Link has rel=prev on page 2', () => pm.expect(link).to.include('rel=\"prev\"'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk?pageSize=5&page=2",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"],
+              "query": [
+                { "key": "pageSize", "value": "5" },
+                { "key": "page",     "value": "2" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Orders — Filter by businessDate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "var orders = pm.response.json();",
+                  "pm.test('All orders match businessDate', () => {",
+                  "  orders.forEach(o => pm.expect(o.businessDate).to.eql('20260501'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk?businessDate=20260501",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"],
+              "query": [
+                { "key": "businessDate", "value": "20260501" }
+              ]
+            },
+            "description": "Filter by a specific business date (YYYYMMDD). Adjust the date to one that exists in your seed data."
+          }
+        },
+        {
+          "name": "Get Orders — Filter by startDate + endDate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk?startDate=2026-04-01T00:00:00Z&endDate=2026-04-30T23:59:59Z",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"],
+              "query": [
+                { "key": "startDate", "value": "2026-04-01T00:00:00Z" },
+                { "key": "endDate",   "value": "2026-04-30T23:59:59Z" }
+              ]
+            },
+            "description": "Filter orders within a date range (ISO 8601). Matches on openedDate."
+          }
+        },
+        {
+          "name": "Get Orders — No Results (past date)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns empty array', () => pm.expect(pm.response.json()).to.eql([]));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk?businessDate=19990101",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"],
+              "query": [
+                { "key": "businessDate", "value": "19990101" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Orders — Missing Auth (expect 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"]
+            }
+          }
+        },
+        {
+          "name": "Get Orders — Missing Restaurant Header (expect 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{toast_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/ordersBulk",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "ordersBulk"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders — Single",
+      "item": [
+        {
+          "name": "Get Single Order by GUID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "var o = pm.response.json();",
+                  "pm.test('entityType is Order', () => pm.expect(o.entityType).to.eql('Order'));",
+                  "pm.test('guid matches', () => pm.expect(o.guid).to.eql(pm.collectionVariables.get('order_guid')));",
+                  "pm.test('Has checks array', () => pm.expect(o.checks).to.be.an('array'));",
+                  "pm.test('Has revenueCenter', () => pm.expect(o.revenueCenter).to.be.an('object'));",
+                  "pm.test('Has server', () => pm.expect(o.server).to.be.an('object'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/orders/{{order_guid}}",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "orders", "{{order_guid}}"]
+            },
+            "description": "Fetch a single order. Uses `order_guid` set by 'Get All Orders'. Run that first."
+          }
+        },
+        {
+          "name": "Get Single Order — Not Found (expect 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer {{toast_token}}" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/orders/00000000-0000-0000-0000-000000000000",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "orders", "00000000-0000-0000-0000-000000000000"]
+            }
+          }
+        },
+        {
+          "name": "Get Single Order — Missing Auth (expect 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/orders/{{order_guid}}",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "orders", "{{order_guid}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Single Order — Invalid Token (expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization",               "value": "Bearer totally-invalid-token" },
+              { "key": "Toast-Restaurant-External-ID", "value": "{{restaurant_id}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/v2/orders/{{order_guid}}",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "v2", "orders", "{{order_guid}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
